@@ -47,7 +47,6 @@
     </div>
 
     <script>
-        // Rotating avatars for dummy data
         const avatars = [
             'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150',
             'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=150',
@@ -55,9 +54,21 @@
             'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&q=80&w=150'
         ];
 
+        let csrfToken = '';
+
+        async function fetchCsrfToken() {
+            try {
+                const res = await fetch('/api/csrf-token');
+                const data = await res.json();
+                csrfToken = data.csrfToken;
+            } catch (err) {
+                console.error('CSRF Token error:', err);
+            }
+        }
+
         async function loadMessages() {
             try {
-                const res = await fetch('/api/messages');
+                const res = await fetch('http://localhost:3000/api/messages')
                 const messages = await res.json();
                 const list = document.getElementById('messagesList');
                 list.innerHTML = '';
@@ -71,16 +82,19 @@
                     const avatarUrl = avatars[index % avatars.length];
                     const div = document.createElement('div');
                     div.className = 'msg-box';
-                    div.innerHTML = `
-                        <div class="msg-avatar" style="background-image: url('${avatarUrl}')"></div>
+                    div.innerHTML =  
+                        `<div class="msg-avatar" style="background-image: url('${avatarUrl}')"></div>
                         <div class="msg-content-area">
                             <div class="msg-author">
                                 <span>${msg.username} <span style="font-weight: normal; color: var(--text-muted); font-size: 14px;">@${msg.username.toLowerCase()}</span></span>
                                 <span class="msg-date">${new Date(msg.created_at).toLocaleString()}</span>
                             </div>
-                            <div class="msg-content">${msg.content}</div>
-                        </div>
-                    `;
+                        </div>`;
+                    
+                    const contentDiv = document.createElement('div');
+                    contentDiv.className = 'msg-content';
+                    contentDiv.textContent = msg.content;
+                    div.querySelector('.msg-content-area').appendChild(contentDiv);
                     list.appendChild(div);
                 });
             } catch (error) {
@@ -95,7 +109,10 @@
             try {
                 const res = await fetch('/api/messages', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'x-csrf-token': csrfToken
+                    },
                     body: JSON.stringify({ content })
                 });
                 
@@ -103,14 +120,18 @@
                     document.getElementById('msgContent').value = '';
                     loadMessages();
                 } else {
-                    alert('Submission flagged by network filters. Try again.');
+                    alert('Session expired or unauthorized. Please refresh.');
                 }
             } catch (error) {
                 console.error(error);
             }
         });
 
-        loadMessages();
+        async function init() {
+            await fetchCsrfToken();
+            loadMessages();
+        }
+        init();
     </script>
 </body>
 </html>

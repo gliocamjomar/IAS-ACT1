@@ -51,10 +51,8 @@
 
                 <form id="updateForm">
                     <div class="form-group">
-                        <label for="bio">Student Biography</label>
-                        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">This will be visible in the campus directory.</p>
-                        <textarea id="bio" rows="4"></textarea>
-                    </div>
+                        <label for="bioInput">Student Biography</label> <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">This will be visible in the campus directory.</p>
+                        <textarea id="bioInput" rows="4"></textarea> </div>
                     <button type="submit" class="btn">Save Privacy Settings</button>
                 </form>
             </div>
@@ -62,70 +60,107 @@
     </div>
 
     <script>
-        const urlParams = new URLSearchParams(window.location.search);
-        let fetchUrl = '/api/profile';
-        if(urlParams.has('id')) {
-            fetchUrl += `?id=${urlParams.get('id')}`;
+    const urlParams = new URLSearchParams(window.location.search);
+    let fetchUrl = '/api/profile';
+    if(urlParams.has('id')) {
+        fetchUrl += `?id=${urlParams.get('id')}`;
+    }
+
+    // CSRF Token Global Variable
+    let csrfToken = ''; 
+
+    // Helper function para kuhanin ang CSRF token
+    async function getCsrfToken() {
+        try {
+            const res = await fetch('/api/csrf-token');
+            const data = await res.json();
+            csrfToken = data.csrfToken;
+            return data.csrfToken;
+        } catch (err) {
+            console.error('Failed to fetch CSRF token');
         }
+    }
 
-        async function loadProfile() {
-            try {
-                const res = await fetch(fetchUrl);
-                if (res.status === 404) {
-                    document.getElementById('profileName').textContent = 'Student ID Not Recognized';
-                    document.getElementById('profileBio').textContent = 'Please contact IT services.';
-                    document.getElementById('roleBadge').style.display = 'none';
-                    return;
-                }
-                const user = await res.json();
-                
-                document.getElementById('profileName').textContent = user.username || 'Unregistered Applicant';
-                document.getElementById('profileBio').textContent = user.bio || 'No public information provided.';
-                document.getElementById('bio').value = user.bio || '';
+    async function loadProfile() {
+        try {
+            const res = await fetch(fetchUrl);
+            if (res.status === 404) {
+                document.getElementById('profileName').textContent = 'Student ID Not Recognized';
+                document.getElementById('profileBio').textContent = 'Please contact IT services.';
+                document.getElementById('roleBadge').style.display = 'none';
+                return;
+            }
+            const user = await res.json();
+            
+            document.getElementById('profileName').textContent = user.username || 'Unregistered Applicant';
+            document.getElementById('profileBio').textContent = user.bio || 'No public information provided.';
+            document.getElementById('bioInput').value = user.bio || ''; // I-sync sa bioInput ID
 
-                if (user.is_admin) {
-                    document.getElementById('roleBadge').style.display = 'inline-block';
-                } else {
-                    document.getElementById('roleBadge').style.display = 'none';
-                }
-            } catch(e) { console.error('Encountered fetch issue.'); }
+            if (user.is_admin) {
+                document.getElementById('roleBadge').style.display = 'inline-block';
+            } else {
+                document.getElementById('roleBadge').style.display = 'none';
+            }
+        } catch(e) { console.error('Encountered fetch issue.'); }
+    }
+
+    // Profile Update logic
+    document.getElementById('updateForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const bio = document.getElementById('bioInput').value; // Gamitin ang tamang ID
+        const payload = { bio: bio };
+
+        try {
+            // Siguraduhing may token tayo bago mag-fetch
+            const token = await getCsrfToken();
+
+            const res = await fetch('/api/profile/update', {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'x-csrf-token': token  // Pinalitan ang header name sa x-csrf-token
+                },
+                body: JSON.stringify(payload)
+            });
+
+            if (res.status === 403) {
+                alert('Security Error: CSRF Token Invalid. Please refresh.');
+                return;
+            }
+
+            const data = await res.json();
+            if(data.success) {
+                alert('Official records modified successfully!');
+                loadProfile(); // Refresh profile data display
+            } else {
+                alert('Update Error: ' + (data.error || 'Check server session'));
+            }
+        } catch(e) { 
+            console.error('Update failed:', e); 
         }
+    });
 
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        try {
+            const res = await fetch('/api/upload-avatar', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await res.json();
+            if(data.success) {
+                alert('Photo mapped to: ' + data.path);
+            }
+        } catch(e) {}
+    });
+
+    //Initialize everything on load
+    async function init() {
+        await getCsrfToken();
         loadProfile();
-
-        document.getElementById('updateForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const bio = document.getElementById('bio').value;
-            const payload = { bio: bio };
-
-            try {
-                const res = await fetch('/api/profile/update', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                const data = await res.json();
-                if(data.success) {
-                    alert('Official records modified successfully!');
-                    loadProfile();
-                } else alert('Central Database Error: ' + data.error);
-            } catch(e) {}
-        });
-
-        document.getElementById('uploadForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const formData = new FormData(e.target);
-            try {
-                const res = await fetch('/api/upload-avatar', {
-                    method: 'POST',
-                    body: formData
-                });
-                const data = await res.json();
-                if(data.success) {
-                    alert('Photo mapped to: ' + data.path);
-                }
-            } catch(e) {}
-        });
-    </script>
+    }
+    init();
+</script>
 </body>
 </html>
